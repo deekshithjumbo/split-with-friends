@@ -1,0 +1,188 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>5. Trip Home (Empty) — Split with friends</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'acid-lime': '#C9F23B',
+        'on-acid-lime': '#111214',
+        'mint-lime': '#D4F542',
+        'on-mint-lime': '#111214',
+        'ink': '#111214',
+        'on-ink': '#FFFFFF',
+        'tangerine': '#FF9F43',
+        'on-tangerine': '#111214',
+        'muted-ink': '#5C614B',
+        'muted-light': '#A3A8B2',
+        'light-primary': '#516600',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C9F23B',
+        'light-on-primary-container': '#171E00',
+        'light-secondary': '#8F4E00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDCC2',
+        'light-on-secondary-container': '#2E1500',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#410002',
+        'light-background': '#FFFFFF',
+        'light-on-background': '#111214',
+        'light-surface': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F6',
+        'light-surface-container': '#EFEDF0',
+        'light-surface-container-high': '#E9E7EA',
+        'light-on-surface': '#111214',
+        'light-on-surface-variant': '#5C614B',
+        'light-outline': '#72755F',
+        'light-outline-variant': '#D5D7CE',
+        'dark-primary': '#C9F23B',
+        'dark-on-primary': '#171E00',
+        'dark-background': '#111214',
+        'dark-on-background': '#FFFFFF',
+        'dark-surface': '#111214',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-variant': '#A3A8B2',
+        'dark-outline': '#5C614B',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-1.2px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.8px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.6px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&amp;family=Red+Hat+Mono:wght@500&amp;family=Wix+Madefor+Display:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface-container-lowest text-ink font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-surface-container-lowest flex flex-col justify-between pb-28" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <main class="flex flex-col gap-section">
+      <!-- Color-Blocked Ink Header + Zero Total -->
+      <header class="bg-ink text-on-ink px-page-margin pt-gutter-xl pb-section rounded-b-xl flex flex-col gap-gutter-lg">
+        <div class="flex items-center justify-between gap-gutter-md">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-acid-lime">Split with friends</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-muted-light">KASOL · NEW TRIP</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-on-ink text-balance">Kasol Riverside Weekend</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-muted-light">Total spent by 4 friends</p>
+        </div>
+
+        <div class="flex items-baseline justify-between gap-gutter-md">
+          <p data-design-text-token="display-lg" class="font-display text-display-lg text-acid-lime tabular-nums">₹0</p>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-ink">0 bills</span>
+        </div>
+      </header>
+
+      <!-- Friends Ready Strip -->
+      <section aria-label="Trip members" class="px-page-margin flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-ink">Friends</h2>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-muted-ink">ALL SETTLED</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm overflow-x-auto py-gutter-xs">
+          <div class="px-gutter-md py-gutter-sm rounded-full bg-light-surface-container flex items-center gap-gutter-sm shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrClmBLgqAtJfFKl5Z_i8ikmcbrK33D6THdeW39lY-ug0Kx_zx7k06O4_znRftzZSDosN07005bZKMqqFxWwhcS4KREz8F96sC7tZcPU94Y0xdB0nt9KGmMZuHb-Mthgt4ijf7sNnl9sH6dOfpf-8JFmJP8-nKG_rejN7pbNT87vtaXPsu5ynOUHY5THePGg-mM62DkKIXKJrYWvmrd8LNnZGr2mklvmiu2EY13YCYxFtIDQsIUT-w" alt="Aarav" class="w-7 h-7 rounded-full object-cover">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-ink">Aarav</span>
+          </div>
+          <div class="px-gutter-md py-gutter-sm rounded-full bg-light-surface-container flex items-center gap-gutter-sm shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBiixd8vFwKe-tUNpQkeihxd6jBxK3QzfR_Ei8blmrP9lMXAlSnaGJ2mg5shgWoB4gQ1R5TXMwBaJd3PtMFpAZon5ZNG0ZQptGhXn7BgXLNwjsDhNa3pUoUSZSGVqBDjIybIscWvpsZtA2KheetkoWvWNdugX0xPhtVPj5flrWMCCveEFgrBu1TgVNrQtsEwUJSsqy5qkL5_clBLiaiXldM1xLw5OspCtvG-0FAraRFBxscSuSV" alt="Priya" class="w-7 h-7 rounded-full object-cover">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-ink">Priya</span>
+          </div>
+          <div class="px-gutter-md py-gutter-sm rounded-full bg-light-surface-container flex items-center gap-gutter-sm shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDwljuIC52EwtDS2UszB-gSh3NdbYD5SQlOSgu-kpvDvmxK8qWkgZ_0BKHs3reKJ1DwyFIpX2olKmrRvOCeVCpIPxJxJz5R1UN_l4QQMW4OBDWU-Ln2y1sk76Nq-25b3eD9hlX8RvKaErU8Ar4kJkXmqk4pFnqaTchyODb8S0n0TPGSLOgwp0VZI-oS9EhylqPaQAa33PJNoVDWW2af5wIzTbrMCfmuDdjvnTNwgKkiFY1H_sgd4A" alt="Rohan" class="w-7 h-7 rounded-full object-cover">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-ink">Rohan</span>
+          </div>
+          <div class="px-gutter-md py-gutter-sm rounded-full bg-light-surface-container flex items-center gap-gutter-sm shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrD1y728Nk4mn7ynT0cLRQjSO_qnRLWQM-yYBDyCS4d8Rg8g31X22jRsI5V9kZ4FaABI8zWcGi3_I84ElTLxxDVCr0U9yxWfl-CMXmwGXrdf-vdgT3w-ZRoppRZVklPrZiuxPqV52F9gAe7wAbRR8XmILw914BpiLB5-RNejRtLss8ChUONEplK5KoYALSb-NthtBE_cQHO1ffM6Boi1msOba_gIgVOAB6r6GMbVP9QM7wUr0JTl" alt="Meera" class="w-7 h-7 rounded-full object-cover">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-ink">Meera</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Empty State Card -->
+      <section aria-label="No expenses yet" class="px-page-margin">
+        <article class="rounded-lg bg-light-surface-container-low border border-ink p-gutter-xl flex flex-col items-start gap-gutter-md">
+          <div class="w-12 h-12 rounded-md bg-acid-lime border border-ink flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg text-on-acid-lime" aria-hidden="true">receipt_long</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-ink">No expenses yet</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-muted-ink text-pretty">Add your first cab ride, chai stop, or stay booking in rupees to start tracking who owes whom.</p>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Sticky Bottom Add Expense CTA -->
+    <div class="fixed bottom-0 inset-x-0 z-20 max-w-md mx-auto px-page-margin pb-gutter-lg pt-gutter-sm bg-light-surface-container-lowest">
+      <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full min-h-14 px-gutter-xl py-gutter-md rounded-md bg-acid-lime text-on-acid-lime border border-ink font-label flex items-center justify-center gap-gutter-sm transition-colors duration-state-change hover:bg-mint-lime active:scale-95">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
+        <span data-design-text-token="title-md" class="font-title text-title-md">Add first expense</span>
+      </button>
+    </div>
+  </div>
+
+
+</body></html>

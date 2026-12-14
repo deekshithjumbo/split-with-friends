@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Split with friends - tests</title></head>
+<body>
+<pre id="out"></pre>
+<!-- Checks the money maths, then clicks through the real app. Open this file to run it. -->
+<iframe id="frame" width="390" height="800"></iframe>
+<script src="../js/calculations.js"></script>
+<script>
+var lines = [];
+function check(name, got, want) {
+  var ok = JSON.stringify(got) === JSON.stringify(want);
+  lines.push((ok ? "PASS  " : "FAIL  ") + name + (ok ? "" : "  got " + JSON.stringify(got)));
+  document.getElementById("out").textContent = lines.join("\n");
+}
+
+check("Equal split, payer takes leftover", equalShares(100, ["a", "b", "c"], "a"), { a: 34, b: 33, c: 33 });
+check("Payer not sharing still takes leftover", equalShares(100, ["b", "c", "d"], "a"), { b: 33, c: 33, d: 33, a: 1 });
+var trip = { friends: [{ id: "a" }, { id: "b" }, { id: "c" }], expenses: [
+  { paidBy: "a", amount: 900, shares: { a: 100, b: 500, c: 300 } },
+  { paidBy: "b", amount: 100, shares: equalShares(100, ["a", "b", "c"], "b") }] };
+var bal = balances(trip);
+check("Balances with unequal shares", bal, { a: 767, b: -434, c: -333 });
+check("Balances add up to zero", bal.a + bal.b + bal.c, 0);
+check("Who pays whom", settlements(bal), [{ from: "b", to: "a", amount: 434 }, { from: "c", to: "a", amount: 333 }]);
+check("Indian commas", rupees(2845000), "₹28,45,000");
+
+// Click-through. Skipped if the browser blocks reading the frame.
+var frame = document.getElementById("frame");
+var step = 0;
+frame.onload = function () {
+  if (step++) return;
+  var w, d;
+  try { w = frame.contentWindow; d = w.document; d.body.id; }
+  catch (e) { lines.push("SKIP  click-through (browser blocked it)"); check("done", 1, 1); return; }
+  var saved = w.localStorage.getItem("split-with-friends");
+  function q(s) { return d.querySelector(s); }
+  function type(el, value) { el.value = value; el.dispatchEvent(new w.Event("input", { bubbles: true })); }
+  function button(text) {
+    return Array.prototype.filter.call(d.querySelectorAll("button, a"), function (b) { return b.textContent.indexOf(text) !== -1; })[0];
+  }
+  function go(hash) { w.location.hash = hash; w.render(); }
+  try {
+    go("/new");
+    type(q("#trip-name"), "Test trip <b>");
+    type(q("#you"), "Asha");
+    ["Ben", "Cara"].forEach(function (n) { type(q("#friend"), n); button("Add").click(); });
+    button("Create trip").click();
+    var id = w.location.hash.split("/")[2];
+    w.render();
+    check("Trip created and name shown as plain text", q("h1").textContent, "Test trip <b>");
+
+    go("/t/" + id + "/add");
+    type(q("#amount"), "10.5"); type(q("#what"), "Dinner"); button("Asha").click();
+    button("Save expense").click();
+    check("Paise are refused", q(".error").textContent, "Enter the amount in whole rupees.");
+    type(q("#amount"), "100"); button("Save expense").click();
+    check("Equal expense saved", Object.values(w.getTrip(id).expenses[0].shares), [34, 33, 33]);
+
+    go("/t/" + id + "/add");
+    type(q("#amount"), "600"); type(q("#what"), "Cab"); button("Ben").click(); button("Unequally").click();
+    var boxes = d.querySelectorAll(".share-input");
+    type(boxes[0], "100"); type(boxes[1], "200");
+    check("Shows amount left", q(".summary").textContent, "₹300 left to assign");
+    button("Save expense").click();
+    check("Wrong total is blocked", w.getTrip(id).expenses.length, 1);
+    type(boxes[2], "300"); button("Save expense").click();
+    check("Unequal expense saved", w.getTrip(id).expenses.length, 2);
+
+    var expenseId = w.getTrip(id).expenses[1].id;
+    go("/t/" + id + "/edit/" + expenseId);
+    check("Edit keeps unequal shares", Array.prototype.map.call(d.querySelectorAll(".share-input"), function (i) { return i.value; }), ["100", "200", "300"]);
+    w.confirm = function () { return true; };
+    button("Delete expense").click();
+    check("Delete works", w.getTrip(id).expenses.length, 1);
+
+    go("/t/" + id + "/settle");
+    check("Settle up lists 2 payments", d.querySelectorAll(".pay-row").length, 2);
+    go("/t/" + id);
+    check("Creator is marked You", q(".tile-head span").textContent, "Asha (You)");
+    w.prompt = function () { return "Benny"; };
+    d.querySelectorAll(".rename")[1].click();
+    check("Rename works", w.getTrip(id).friends[1].name, "Benny");
+    w.prompt = function () { return "cara"; };
+    w.alert = function () {};
+    d.querySelectorAll(".rename")[1].click();
+    check("Duplicate name refused", w.getTrip(id).friends[1].name, "Benny");
+
+    function big(value, answer) {
+      go("/t/" + id + "/add");
+      type(q("#amount"), value); type(q("#what"), "Hotel"); button("Asha").click();
+      button("Save expense").click();
+      var asked = !!q("dialog[open]");
+      if (asked) Array.prototype.filter.call(d.querySelectorAll("dialog button"), function (b) { return b.textContent === answer; })[0].click();
+      return [asked, !!q("dialog"), w.getTrip(id).expenses.length];
+    }
+    check("50,000 saves without asking", big("50000"), [false, false, 2]);
+    check("Over 50,000 asks; Cancel does not save", big("50001", "Cancel"), [true, false, 2]);
+    check("Over 50,000 saves after Save", big("50001", "Save"), [true, false, 3]);
+    go("/t/" + id);
+    var add = q("main a.btn.lime");
+    check("Add expense sits below the cards, not floating",
+      add.getBoundingClientRect().top >= q(".grid").getBoundingClientRect().bottom && !q(".bottom"), true);
+
+    // 1. Mark as paid
+    go("/t/" + id + "/settle");
+    var due = d.querySelectorAll(".paid").length;
+    q(".paid").click();
+    check("Mark as paid removes that payment", [d.querySelectorAll(".paid").length, w.getTrip(id).payments.length], [due - 1, 1]);
+    var after = w.balances(w.getTrip(id));
+    check("Balances still add up to zero", Object.values(after).reduce(function (a, b) { return a + b; }, 0), 0);
+    q(".undo").click();
+    check("Undo brings it back", d.querySelectorAll(".paid").length, due);
+
+    // 2. WhatsApp reminder
+    var sample = { name: "Goa & Co", youId: "a", friends: [{ id: "a", name: "Asha" }, { id: "b", name: "Ben" }] };
+    function message(p) { return decodeURIComponent(w.whatsappLink(sample, p).split("?text=")[1]); }
+    check("Reminder for money owed to you", message({ from: "b", to: "a", amount: 1500 }), "You owe me ₹1,500 for Goa & Co");
+    check("Reminder for money owed to someone else", message({ from: "a", to: "b", amount: 20 }), "You owe Ben ₹20 for Goa & Co");
+    check("Each payment has a WhatsApp button", d.querySelectorAll(".remind").length, d.querySelectorAll(".paid").length);
+
+    // 3. Delete a trip
+    w.saveTrip({ id: "temp", name: "Temp", created: 1, friends: [{ id: "a", name: "A" }], expenses: [] });
+    go("/t/temp");
+    q(".delete-trip").click(); button("Cancel").click();
+    check("Cancel keeps the trip", [!!w.getTrip("temp"), !!q("dialog")], [true, false]);
+    q(".delete-trip").click(); q("dialog .confirm").click();
+    check("Delete removes only that trip", [!!w.getTrip("temp"), !!w.getTrip(id)], [false, true]);
+
+    // 4. Categories
+    go("/t/" + id + "/add");
+    type(q("#amount"), "90"); type(q("#what"), "Masala Chai"); button("Asha").click(); button("Food").click();
+    button("Save expense").click();
+    go("/t/" + id);
+    var totals = Array.prototype.map.call(d.querySelectorAll(".total-tile strong"), function (s) { return Number(s.textContent.replace(/\D/g, "")); });
+    var spent = w.getTrip(id).expenses.reduce(function (s, e) { return s + e.amount; }, 0);
+    check("Food total", totals[0], 90);
+    check("Category totals add up to the trip total", totals.reduce(function (a, b) { return a + b; }, 0), spent);
+
+    // 5. Search
+    function visible() {
+      return Array.prototype.filter.call(d.querySelectorAll(".expense"), function (r) { return r.getClientRects().length; }).length;
+    }
+    var all = visible();
+    type(q("#search"), "  CHAI ");
+    check("Search ignores capitals and spaces", visible(), 1);
+    type(q("#search"), "zzz");
+    check("Search with no match says so", [visible(), q(".no-match").hidden], [0, false]);
+    type(q("#search"), "");
+    check("Clearing search shows all", visible(), all);
+
+    // 6. UPI pay (the link is captured here instead of opening an app)
+    var opened = "";
+    w.openLink = function (url) { opened = url; };
+    go("/t/" + id + "/settle");
+    q(".upi").click();
+    type(q("#upi-id"), "wrong"); q("dialog .confirm").click();
+    check("Bad UPI ID refused", [!!q("dialog[open]"), opened], [true, ""]);
+    type(q("#upi-id"), "asha@okbank"); q("dialog .confirm").click();
+    var due1 = w.settlements(w.balances(w.getTrip(id)))[0];
+    check("UPI link has ID and amount", [opened.indexOf("upi://pay?pa=asha%40okbank") === 0, opened.indexOf("&am=" + due1.amount + "&cu=INR") > 0], [true, true]);
+    opened = "";
+    q(".upi").click();
+    check("UPI ID is remembered", [!!q("dialog"), opened !== ""], [false, true]);
+
+    // NEXT
+
+    go("/t/nope");
+    check("Unknown link", q("h1").textContent, "Trip not found");
+    go("/t/" + id);
+    check("No sideways scrolling on a phone", d.documentElement.scrollWidth <= 390, true);
+  } catch (e) {
+    check("Click-through crashed: " + e.message, 0, 1);
+  }
+  // Put your real data back.
+  if (saved === null) w.localStorage.removeItem("split-with-friends");
+  else w.localStorage.setItem("split-with-friends", saved);
+  lines.push("FINISHED");
+  check("done", 1, 1);
+};
+frame.src = "../index.html";
+</script>
+</body>
+</html>
