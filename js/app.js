@@ -1,6 +1,7 @@
 // The screens. The part of the link after "#" decides which one shows.
 var app = document.getElementById("app");
 var CATEGORIES = ["Food", "Travel", "Stay", "Other"];
+var renderToken = 0;
 
 // Expenses saved before categories existed count as "Other".
 function categoryOf(expense) { return expense.category || "Other"; }
@@ -68,27 +69,28 @@ function friendInput(onAdd) {
   return { input: input, form: form };
 }
 
-// The person who created the trip is shown as "(You)".
+// The friend who is you, on this phone, is shown as "(You)".
 function cardName(trip, friend) {
   return friend.name + (friend.id === trip.youId ? " (You)" : "");
 }
 
-function renameFriend(tripId, friend) {
-  var typed = prompt("New name for " + friend.name, friend.name);
-  if (typed === null) return;
-  var name = typed.trim().slice(0, 30);
-  var latest = getTrip(tripId);
-  var problem = nameProblem(name, latest.friends.filter(function (f) { return f.id !== friend.id; }));
-  if (problem) return alert(problem);
-  latest.friends.forEach(function (f) { if (f.id === friend.id) f.name = name; });
-  if (saveTrip(latest)) render();
+// Runs a database action. A problem goes in the given message line, or in a pop-up.
+async function attempt(task, errorLine) {
+  try {
+    await task();
+    return true;
+  } catch (problem) {
+    if (errorLine) errorLine.textContent = problem.message;
+    else notice(problem.message);
+    return false;
+  }
 }
 
-// The app's own "Are you sure?" pop-up. It sits inside the screen, so leaving
-// the screen (for example with the Back button) also removes it.
+// The app's own pop-ups. They sit inside the screen, so leaving the screen
+// (for example with the Back button) also removes them.
 function popup(title, content, confirmLabel, confirmStyle, onConfirm) {
   function shut() { box.close(); box.remove(); }
-  // onConfirm can return false to keep the pop-up open (for example a typing mistake).
+  // onConfirm can return false (or a promise of false) to keep the pop-up open.
   var box = h("dialog", { className: "popup", "aria-labelledby": "popup-title", onclose: function () { box.remove(); } },
     h("h2", { id: "popup-title" }, title),
     content,
@@ -96,8 +98,21 @@ function popup(title, content, confirmLabel, confirmStyle, onConfirm) {
       h("button", { className: "btn outline", type: "button", autofocus: true, onclick: shut }, "Cancel"),
       h("button", {
         className: "btn confirm " + confirmStyle, type: "button",
-        onclick: function () { if (onConfirm() !== false) shut(); }
+        onclick: function () {
+          var result = onConfirm();
+          if (result && result.then) result.then(function (keep) { if (keep !== false) shut(); });
+          else if (result !== false) shut();
+        }
       }, confirmLabel)));
+  app.append(box);
+  box.showModal();
+}
+
+function notice(message) {
+  var box = h("dialog", { className: "popup", "aria-labelledby": "popup-title", onclose: function () { box.remove(); } },
+    h("h2", { id: "popup-title" }, "Could not do that"),
+    h("p", {}, message),
+    h("button", { className: "btn lime", type: "button", autofocus: true, onclick: function () { box.close(); box.remove(); } }, "OK"));
   app.append(box);
   box.showModal();
 }
@@ -111,21 +126,44 @@ function askLargeAmount(amount, onSave) {
 
 function askDeleteTrip(trip) {
   popup("Are you sure?",
-    h("p", {}, "Delete \"" + trip.name + "\" with all its expenses and payments? This cannot be undone."),
-    "Delete", "danger", function () { if (deleteTrip(trip.id)) go("/"); });
+    h("p", {}, "Delete \"" + trip.name + "\"? It stays viewable and can be restored for 30 days, then it is removed for good."),
+    "Delete", "danger", function () {
+      return attempt(async function () {
+        await rpc("delete_trip", { p_code: trip.id, p_phone_key: phoneKey() });
+        rememberTrip(trip.id, trip.name, true);
+        go("/");
+      }).then(function (ok) { return ok; });
+    });
 }
 
-/* ---------- Home: list of trips ---------- */
+function renameFriend(trip, friend) {
+  var typed = prompt("New name for " + friend.name, friend.name);
+  if (typed === null) return;
+  var name = typed.trim().slice(0, 30);
+  var problem = nameProblem(name, trip.friends.filter(function (f) { return f.id !== friend.id; }));
+  if (problem) return alert(problem);
+  attempt(async function () {
+    await rpc("rename_friend", { p_code: trip.id, p_friend: friend.id, p_name: name });
+    render(true);
+  });
+}
+
+/* ---------- Home: the trips you opened on this phone ---------- */
 function homeScreen() {
-  var trips = Object.values(loadTrips());
-  if (!trips.length) return createScreen();
+  var all = savedTrips();
+  if (!all.length) return createScreen();
+  var active = all.filter(function (t) { return !t.deleted; });
+  var deleted = all.filter(function (t) { return t.deleted; });
+  function row(trip) {
+    return h("a", { className: "card trip-link", href: "#/t/" + trip.code }, h("strong", {}, trip.name),
+      trip.deleted && h("span", { className: "small" }, "Open to restore"));
+  }
   show(
-    header({ title: "Your trips", text: "Saved in this browser." }),
-    h("main", {}, trips.reverse().map(function (trip) {
-      return h("a", { className: "card trip-link", href: "#/t/" + trip.id },
-        h("strong", {}, trip.name),
-        h("span", { className: "small" }, trip.friends.length + " friends"));
-    })),
+    header({ title: "Your trips", text: "Trips you opened on this phone." }),
+    h("main", {},
+      active.map(row),
+      deleted.length ? h("h2", { className: "spaced" }, "Recently deleted") : null,
+      deleted.map(row)),
     bottom(h("a", { className: "btn lime", href: "#/new" }, "+ New trip")));
 }
 
@@ -136,23 +174,22 @@ function createScreen() {
   var list = h("div", { className: "stack" });
   var count = h("span", { className: "mono" });
   var tripName = h("input", { id: "trip-name", placeholder: "Goa trip", maxLength: 50, autocomplete: "off" });
-  var youId = newId();
   var you = h("input", { id: "you", placeholder: "Your name", maxLength: 30, autocomplete: "off", oninput: draw });
+  var createButton = h("button", { className: "btn lime", onclick: create }, "Create trip →");
 
   // The creator first, then everyone added.
   function everyone() {
     var name = you.value.trim();
-    return (name ? [{ id: youId, name: name }] : []).concat(friends);
+    return (name ? [{ name: name, mine: true }] : []).concat(friends);
   }
 
   function draw() {
     var people = everyone();
     count.textContent = people.length + " added";
     list.replaceChildren.apply(list, people.map(function (f) {
-      var mine = f.id === youId;
-      return h("div", { className: "person-row" + (mine ? " plus" : "") }, avatar(f.name),
-        h("span", { className: "grow" }, f.name + (mine ? " (You)" : "")),
-        !mine && h("button", {
+      return h("div", { className: "person-row" + (f.mine ? " plus" : "") }, avatar(f.name),
+        h("span", { className: "grow" }, f.name + (f.mine ? " (You)" : "")),
+        !f.mine && h("button", {
           className: "icon", type: "button", "aria-label": "Remove " + f.name,
           onclick: function () { friends.splice(friends.indexOf(f), 1); draw(); }
         }, "✕"));
@@ -162,7 +199,7 @@ function createScreen() {
   function add(name, input) {
     error.textContent = nameProblem(name, everyone());
     if (error.textContent) return false;
-    friends.push({ id: newId(), name: name });
+    friends.push({ name: name });
     input.value = "";
     input.focus();
     draw();
@@ -171,7 +208,7 @@ function createScreen() {
 
   var adder = friendInput(add);
 
-  function create() {
+  async function create() {
     // A name typed but not yet added still counts.
     var waiting = adder.input.value.trim();
     if (waiting && !add(waiting, adder.input)) return;
@@ -182,8 +219,14 @@ function createScreen() {
     else if (!tripName.value.trim()) error.textContent = "Give the trip a name.";
     else if (people.length < 2) error.textContent = "Add at least 1 friend.";
     else {
-      var trip = { id: newId(), name: tripName.value.trim(), created: Date.now(), youId: youId, friends: people, expenses: [] };
-      if (saveTrip(trip)) go("/t/" + trip.id);
+      error.textContent = "";
+      createButton.disabled = true;
+      var made = null;
+      var ok = await attempt(async function () {
+        made = await createTrip(tripName.value.trim(), people.map(function (p) { return p.name; }));
+      }, error);
+      createButton.disabled = false;
+      if (ok) go("/t/" + made.id);
     }
   }
 
@@ -199,15 +242,40 @@ function createScreen() {
       error,
       h("div", { className: "section-head" }, h("h2", {}, "Travellers"), count),
       list),
-    bottom(h("button", { className: "btn lime", onclick: create }, "Create trip →")));
+    bottom(createButton));
   draw();
+}
+
+/* ---------- Someone opens a link: who are you? ---------- */
+function chooseMeScreen(trip) {
+  var error = h("p", { className: "error", role: "alert" });
+  var adder = friendInput(function (name) {
+    error.textContent = nameProblem(name, trip.friends);
+    if (error.textContent) return;
+    attempt(async function () {
+      var id = await rpc("add_friend", { p_code: trip.id, p_name: name });
+      setMe(trip.id, id);
+      render(true);
+    }, error);
+  });
+  show(
+    header({ title: "Who are you?", tag: trip.name, text: "Pick your name so the app can show \"You\" on your card." }),
+    h("main", {},
+      h("div", { className: "stack" }, trip.friends.map(function (f) {
+        return h("button", {
+          className: "choice", type: "button",
+          onclick: function () { setMe(trip.id, f.id); render(true); }
+        }, avatar(f.name), f.name);
+      })),
+      h("h2", { className: "spaced" }, "My name is not here"), adder.form, error));
 }
 
 /* ---------- Trip home ---------- */
 function tripScreen(trip) {
+  var readOnly = !!trip.deletedOn;
   var total = trip.expenses.reduce(function (sum, e) { return sum + e.amount; }, 0);
   var bal = balances(trip);
-  var empty = !trip.expenses.length && !(trip.payments || []).length;
+  var empty = !trip.expenses.length && !trip.payments.length;
   var error = h("p", { className: "error", role: "alert" });
   var noMatch = h("p", { className: "small no-match", role: "status", hidden: true }, "No expenses match.");
   var search = h("input", {
@@ -226,22 +294,27 @@ function tripScreen(trip) {
   });
 
   var adder = friendInput(function (name) {
-    var latest = getTrip(trip.id);
-    error.textContent = nameProblem(name, latest.friends);
+    error.textContent = nameProblem(name, trip.friends);
     if (error.textContent) return;
-    latest.friends.push({ id: newId(), name: name });
-    if (saveTrip(latest)) render();
+    attempt(async function () {
+      await rpc("add_friend", { p_code: trip.id, p_name: name });
+      render(true);
+    }, error);
   });
 
   var shareNote = h("p", { className: "small", role: "status" });
   function share() {
-    var note = "In this version the link only opens your trip in this browser.";
+    var note = location.protocol === "file:"
+      ? "This link only works on this computer until the app is on the web."
+      : "Anyone with this link can see this trip and add to it.";
     function manual() { shareNote.textContent = "Copy this link: " + location.href + " (" + note + ")"; }
     if (!navigator.clipboard) return manual();
     navigator.clipboard.writeText(location.href).then(function () {
       shareNote.textContent = "Link copied. " + note;
     }, manual);
   }
+
+  var someLocked = trip.expenses.some(function (e) { return !e.canEdit; });
 
   show(
     header({
@@ -253,6 +326,22 @@ function tripScreen(trip) {
         h("span", { className: "pill tangerine" }, trip.expenses.length + (trip.expenses.length === 1 ? " bill" : " bills")))
     }),
     h("main", {},
+      readOnly && h("div", { className: "card outlined deleted-note" },
+        h("h2", {}, "This trip was deleted"),
+        h("p", { className: "small" }, "You can look, but nothing can be changed. It is removed for good 30 days after deletion (deleted " +
+          new Date(trip.deletedOn).toLocaleDateString("en-IN") + ")."),
+        trip.isCreator
+          ? h("button", {
+            className: "btn lime restore", type: "button",
+            onclick: function () {
+              attempt(async function () {
+                await rpc("restore_trip", { p_code: trip.id, p_phone_key: phoneKey() });
+                rememberTrip(trip.id, trip.name, false);
+                render(true);
+              });
+            }
+          }, "Restore trip")
+          : h("p", { className: "small" }, "Only the trip creator can restore it.")),
       h("div", { className: "section-head" },
         h("h2", {}, empty ? "Friends" : "Balances"),
         !empty && h("a", { className: "btn dark small-btn", href: "#/t/" + trip.id + "/settle" }, "Settle up")),
@@ -269,10 +358,10 @@ function tripScreen(trip) {
             h("strong", {}, rupees(Math.abs(value))));
         })),
       // In the page, not floating, so it can never cover a balance card.
-      h("a", { className: "btn lime", href: "#/t/" + trip.id + "/add" },
+      !readOnly && h("a", { className: "btn lime", href: "#/t/" + trip.id + "/add" },
         empty ? "+ Add first expense" : "+ Add expense"),
       empty
-        ? h("div", { className: "card outlined" },
+        ? !readOnly && h("div", { className: "card outlined" },
           h("h2", {}, "No expenses yet"),
           h("p", { className: "small" }, "Add your first cab ride, chai stop, or stay booking in rupees to start tracking who owes whom."))
         : [h("h2", { className: "spaced" }, "By category"),
@@ -283,25 +372,31 @@ function tripScreen(trip) {
           h("h2", { className: "spaced" }, "Expenses"), search, noMatch,
           trip.expenses.slice().reverse().map(function (e) {
             var people = Object.keys(e.shares).filter(function (id) { return e.shares[id] > 0; }).length;
-            return h("a", { className: "expense", href: "#/t/" + trip.id + "/edit/" + e.id, "data-name": e.what.toLowerCase() },
+            var editable = e.canEdit && !readOnly;
+            var rowProps = { className: "expense", "data-name": e.what.toLowerCase() };
+            if (editable) rowProps.href = "#/t/" + trip.id + "/edit/" + e.id;
+            return h(editable ? "a" : "div", rowProps,
               h("strong", { className: "amount" }, rupees(e.amount)),
               h("span", { className: "grow" }, h("span", {}, e.what),
                 h("span", { className: "small" }, friendName(trip, e.paidBy) + " paid · " + people + (people === 1 ? " way" : " ways"))),
               tag(categoryOf(e)),
-              h("span", { className: "small" }, "Edit ›"));
-          })],
+              editable && h("span", { className: "small" }, "Edit ›"));
+          }),
+          someLocked && !readOnly && h("p", { className: "small" }, "Only the person who added a bill, or the trip creator, can change it.")],
       h("h2", { className: "spaced" }, "Friends"),
       h("div", { className: "stack" }, trip.friends.map(function (f) {
         return h("div", { className: "person-row" }, avatar(f.name), h("span", { className: "grow" }, cardName(trip, f)),
-          h("button", {
+          !readOnly && h("button", {
             className: "rename", type: "button", "aria-label": "Rename " + f.name,
-            onclick: function () { renameFriend(trip.id, f); }
+            onclick: function () { renameFriend(trip, f); }
           }, "Rename"));
       })),
-      h("h2", { className: "spaced" }, "Add a friend"), adder.form, error,
+      trip.youId && h("button", { className: "rename not-you", type: "button", onclick: function () { setMe(trip.id, null); render(true); } },
+        "Not " + friendName(trip, trip.youId) + "? Switch"),
+      !readOnly && [h("h2", { className: "spaced" }, "Add a friend"), adder.form, error],
       h("button", { className: "btn outline", type: "button", onclick: share }, "Share trip link"), shareNote,
       h("a", { className: "text-link", href: "#/" }, "All trips"),
-      h("button", { className: "btn danger delete-trip", type: "button", onclick: function () { askDeleteTrip(trip); } }, "Delete trip")));
+      trip.isCreator && !readOnly && h("button", { className: "btn danger delete-trip", type: "button", onclick: function () { askDeleteTrip(trip); } }, "Delete trip")));
 }
 
 /* ---------- Add or edit an expense ---------- */
@@ -325,6 +420,7 @@ function expenseScreen(trip, expense) {
   var categories = h("div", { className: "grid tight" });
   var rows = h("div", { className: "split-box" });
   var summary = h("p", { className: "mono summary", role: "status" });
+  var saveButton = h("button", { className: "btn lime", onclick: save }, "✓ Save expense");
 
   // One box per friend for unequal shares. Kept so typing is never lost.
   var boxes = {}, previews = {};
@@ -383,7 +479,7 @@ function expenseScreen(trip, expense) {
     categories.replaceChildren.apply(categories, CATEGORIES.map(function (c) {
       return choice(c, state.category === c, function () { state.category = c; draw(); });
     }));
-    modes.replaceChildren.apply(modes,[["equal", "Equally"], ["unequal", "Unequally"]].map(function (m) {
+    modes.replaceChildren.apply(modes, [["equal", "Equally"], ["unequal", "Unequally"]].map(function (m) {
       return choice(m[1], state.mode === m[0], function () { state.mode = m[0]; draw(); });
     }));
     rows.replaceChildren.apply(rows, trip.friends.map(function (f) {
@@ -419,29 +515,36 @@ function expenseScreen(trip, expense) {
       });
       if (sum !== total) return fail("The shares must add up to exactly " + rupees(total) + ".");
     }
-    if (total > 50000) return askLargeAmount(total, function () { store(total, ids, shares); });
-    store(total, ids, shares);
+    error.textContent = "";
+    if (total > 50000) return askLargeAmount(total, function () { store(total, shares); });
+    store(total, shares);
   }
 
-  function store(total, ids, shares) {
-    var latest = getTrip(trip.id);
-    var item = {
-      id: expense ? expense.id : newId(), what: what.value.trim(), amount: total,
-      paidBy: state.paidBy, category: state.category, mode: state.mode,sharers: ids, shares: shares
-    };
-    var at = latest.expenses.map(function (e) { return e.id; }).indexOf(item.id);
-    if (at === -1) latest.expenses.push(item);
-    else latest.expenses[at] = item;
-    if (saveTrip(latest)) go("/t/" + trip.id);
+  async function store(total, shares) {
+    saveButton.disabled = true;
+    var ok = await attempt(async function () {
+      await rpc("save_expense", {
+        p_code: trip.id, p_phone_key: phoneKey(), p_expense: expense ? expense.id : null,
+        p_what: what.value.trim(), p_amount: total, p_paid_by: state.paidBy,
+        p_category: state.category, p_mode: state.mode,
+        p_shares: trip.friends.map(function (f) {
+          var part = shares[f.id] || 0;
+          return { friend: f.id, amount: part, ticked: state.mode === "equal" ? !!state.sharing[f.id] : part > 0 };
+        })
+      });
+    }, error);
+    saveButton.disabled = false;
+    if (ok) go("/t/" + trip.id);
   }
 
   function fail(message) { error.textContent = message; }
 
-  function remove() {
+  async function remove() {
     if (!confirm("Delete \"" + expense.what + "\"? This cannot be undone.")) return;
-    var latest = getTrip(trip.id);
-    latest.expenses = latest.expenses.filter(function (e) { return e.id !== expense.id; });
-    if (saveTrip(latest)) go("/t/" + trip.id);
+    var ok = await attempt(function () {
+      return rpc("delete_expense", { p_code: trip.id, p_phone_key: phoneKey(), p_expense: expense.id });
+    }, error);
+    if (ok) go("/t/" + trip.id);
   }
 
   amount.addEventListener("input", update);
@@ -456,12 +559,13 @@ function expenseScreen(trip, expense) {
       h("p", { className: "field-title" }, "Split between"), modes, summary, rows,
       error,
       expense && h("button", { className: "btn danger", type: "button", onclick: remove }, "Delete expense")),
-    bottom(h("button", { className: "btn lime", onclick: save }, "✓ Save expense")));
+    bottom(saveButton));
   draw();
 }
 
 /* ---------- Settle up ---------- */
 function settleScreen(trip) {
+  var readOnly = !!trip.deletedOn;
   var payments = settlements(balances(trip));
   var total = payments.reduce(function (sum, p) { return sum + p.amount; }, 0);
   show(
@@ -473,29 +577,30 @@ function settleScreen(trip) {
     }),
     h("main", {},
       h("h2", {}, "Who pays whom"),
-      payments.length ? h("p", { className: "small" }, "UPI works on a phone with a UPI app. Check the receiver's name before paying, then tap Mark as paid.") : null,
+      payments.length && !readOnly ? h("p", { className: "small" }, "UPI works on a phone with a UPI app. Check the receiver's name before paying, then tap Mark as paid.") : null,
       payments.length ? payments.map(function (p) {
         var from = friendName(trip, p.from), to = friendName(trip, p.to);
         return h("div", { className: "card" },
           h("div", { className: "arrow" }, avatar(from), "→", avatar(to)),
           h("div", { className: "pay-row" }, h("span", {}, from + " pays " + to), h("strong", {}, rupees(p.amount))),
-          h("a", { className: "btn outline remind", href: whatsappLink(trip, p), target: "_blank", rel: "noopener" }, "Remind on WhatsApp"),
-          h("button", { className: "btn lime upi", type: "button", onclick: function () { payByUpi(trip.id, p); } }, "Pay with UPI"),
-          upiIdOf(trip, p.to) ? h("button", { className: "rename change-upi", type: "button", onclick: function () { askUpiId(trip.id, p, false); } },
-            to + "'s UPI ID: " + upiIdOf(trip, p.to) + " (change)") : null,
-          h("button", { className: "btn dark paid", type: "button", onclick: function () { markPaid(trip.id, p); } }, "Mark as paid"));
+          !readOnly && [
+            h("a", { className: "btn outline remind", href: whatsappLink(trip, p), target: "_blank", rel: "noopener" }, "Remind on WhatsApp"),
+            h("button", { className: "btn lime upi", type: "button", onclick: function () { payByUpi(trip, p); } }, "Pay with UPI"),
+            upiIdOf(trip, p.to) ? h("button", { className: "rename change-upi", type: "button", onclick: function () { askUpiId(trip, p, false); } },
+              to + "'s UPI ID: " + upiIdOf(trip, p.to) + " (change)") : null,
+            h("button", { className: "btn dark paid", type: "button", onclick: function () { markPaid(trip, p); } }, "Mark as paid")]);
       }) : h("div", { className: "card plus" }, h("strong", {}, "All settled. Nobody owes anything.")),
-      (trip.payments || []).length ? h("h2", { className: "spaced" }, "Paid") : null,
-      (trip.payments || []).map(function (p) {
+      trip.payments.length ? h("h2", { className: "spaced" }, "Paid") : null,
+      trip.payments.map(function (p) {
         return h("div", { className: "card plus" },
           h("div", { className: "pay-row" },
             h("span", {}, friendName(trip, p.from) + " paid " + friendName(trip, p.to)), h("strong", {}, rupees(p.amount))),
-          h("button", { className: "rename undo", type: "button", onclick: function () { undoPaid(trip.id, p.id); } }, "Undo"));
+          !readOnly && h("button", { className: "rename undo", type: "button", onclick: function () { undoPaid(trip, p.id); } }, "Undo"));
       })));
 }
 
 // Opens WhatsApp with the message typed; you pick the friend and press send.
-// "me" is only used when the money is owed to the person who made the trip.
+// "me" is only used when the money is owed to you on this phone.
 function whatsappLink(trip, payment) {
   var whom = !trip.youId || payment.to === trip.youId ? "me" : friendName(trip, payment.to);
   var message = "You owe " + whom + " " + rupees(payment.amount) + " for " + trip.name;
@@ -519,14 +624,12 @@ function upiLink(trip, payment) {
 
 function openLink(url) { location.href = url; }
 
-function payByUpi(tripId, payment) {
-  var trip = getTrip(tripId);
+function payByUpi(trip, payment) {
   if (upiIdOf(trip, payment.to)) openLink(upiLink(trip, payment));
-  else askUpiId(tripId, payment, true);
+  else askUpiId(trip, payment, true);
 }
 
-function askUpiId(tripId, payment, thenPay) {
-  var trip = getTrip(tripId);
+function askUpiId(trip, payment, thenPay) {
   var name = friendName(trip, payment.to);
   var input = h("input", { id: "upi-id", placeholder: "name@bank", value: upiIdOf(trip, payment.to), maxLength: 80, autocomplete: "off", autocapitalize: "off" });
   var error = h("p", { className: "error", role: "alert" });
@@ -538,56 +641,81 @@ function askUpiId(tripId, payment, thenPay) {
       error.textContent = "A UPI ID looks like name@bank.";
       return false;
     }
-    var latest = getTrip(tripId);
-    latest.friends.forEach(function (f) { if (f.id === payment.to) f.upi = value; });
-    if (!saveTrip(latest)) return false;
-    render();
-    if (thenPay) openLink(upiLink(latest, payment));
+    return attempt(async function () {
+      await rpc("set_upi", { p_code: trip.id, p_friend: payment.to, p_upi: value });
+      var latest = await loadTrip(trip.id);
+      render(true);
+      if (thenPay) openLink(upiLink(latest, payment));
+    }, error);
   });
 }
 
-function markPaid(tripId, payment) {
-  var latest = getTrip(tripId);
-  // Only record it if it is still owed (another tab may have changed things).
-  var stillOwed = settlements(balances(latest)).some(function (p) {
-    return p.from === payment.from && p.to === payment.to && p.amount === payment.amount;
+async function markPaid(trip, payment) {
+  await attempt(async function () {
+    var latest = await loadTrip(trip.id);
+    // Only record it if it is still owed (someone else may have changed things).
+    var stillOwed = settlements(balances(latest)).some(function (p) {
+      return p.from === payment.from && p.to === payment.to && p.amount === payment.amount;
+    });
+    if (stillOwed) {
+      await rpc("add_payment", { p_code: trip.id, p_from: payment.from, p_to: payment.to, p_amount: payment.amount });
+    }
   });
-  if (stillOwed) {
-    latest.payments = (latest.payments || []).concat({ id: newId(), from: payment.from, to: payment.to, amount: payment.amount });
-    saveTrip(latest);
-  }
-  render();
+  render(true);
 }
 
-function undoPaid(tripId, paymentId) {
-  var latest = getTrip(tripId);
-  latest.payments = latest.payments.filter(function (p) { return p.id !== paymentId; });
-  if (saveTrip(latest)) render();
+function undoPaid(trip, paymentId) {
+  attempt(async function () {
+    await rpc("delete_payment", { p_code: trip.id, p_payment: paymentId });
+    render(true);
+  });
 }
 
-/* ---------- Missing trip ---------- */
+/* ---------- Problem screens ---------- */
 function notFoundScreen() {
   show(
     header({ title: "Trip not found" }),
     h("main", {}, h("div", { className: "card" },
-      h("p", {}, "This trip is not saved in this browser. For now, a trip only opens on the phone or computer where it was created."),
+      h("p", {}, "This trip link may be wrong, or the trip was deleted more than 30 days ago."),
       h("a", { className: "btn dark", href: "#/" }, "Back to trips"))));
 }
 
-function render() {
+function offlineScreen(problem) {
+  show(
+    header({ title: problem.offline ? "No internet, try again" : "Something went wrong" }),
+    h("main", {}, h("div", { className: "card outlined" },
+      h("p", {}, problem.message),
+      h("button", { className: "btn lime", type: "button", onclick: function () { render(false); } }, "Try again"))));
+}
+
+/* ---------- Choosing the screen ---------- */
+async function render(quiet) {
+  var token = ++renderToken;
   var parts = location.hash.replace(/^#\/?/, "").split("/");
-  window.scrollTo(0, 0);
+  if (!quiet) window.scrollTo(0, 0);
   if (!parts[0]) return homeScreen();
   if (parts[0] === "new") return createScreen();
-  var trip = parts[0] === "t" && getTrip(parts[1]);
+  if (parts[0] !== "t") return notFoundScreen();
+
+  if (!quiet) show(header({ title: "Loading…" }));
+  var trip;
+  try {
+    trip = await loadTrip(parts[1]);
+  } catch (problem) {
+    if (token === renderToken) offlineScreen(problem);
+    return;
+  }
+  if (token !== renderToken) return;   // the person already moved on
   if (!trip) return notFoundScreen();
+
+  if (!trip.youId && !trip.deletedOn) return chooseMeScreen(trip);
   if (!parts[2]) return tripScreen(trip);
-  if (parts[2] === "add") return expenseScreen(trip);
   if (parts[2] === "settle") return settleScreen(trip);
+  if (parts[2] === "add" && !trip.deletedOn) return expenseScreen(trip);
   var expense = trip.expenses.filter(function (e) { return e.id === parts[3]; })[0];
-  if (parts[2] === "edit" && expense) return expenseScreen(trip, expense);
+  if (parts[2] === "edit" && expense && expense.canEdit && !trip.deletedOn) return expenseScreen(trip, expense);
   return tripScreen(trip);
 }
 
-window.addEventListener("hashchange", render);
-render();
+window.addEventListener("hashchange", function () { render(false); });
+render(false);

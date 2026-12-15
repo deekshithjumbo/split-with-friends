@@ -125,7 +125,12 @@ function Save-Shot($name, $fullPage = $true) {
 
 function Open-NewTrip($name, $friends) {
   if (Find-Spot "a" "All trips") { Invoke-Click "a" "All trips" }
-  if (Find-Spot "a" "New trip") { Invoke-Click "a" "New trip" }
+  # Wait for either the home screen (click New trip) or the empty-start form.
+  for ($i = 0; $i -lt 25; $i++) {
+    if (Find-Spot "#you" "") { break }
+    if (Find-Spot "a" "New trip") { Invoke-Click "a" "New trip"; break }
+    Start-Sleep -Milliseconds 300
+  }
   Write-Keys "#you" "Asha"
   Write-Keys "#trip-name" $name
   foreach ($f in $friends) { Write-Keys "#friend" $f; Invoke-Click ".add-row button" }
@@ -177,7 +182,7 @@ try {
   Invoke-Check 6 "Refresh keeps the trip, expenses and payments" {
     $before = Get-Text
     Send-Cdp "Page.reload" | Out-Null
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds 4
     Save-Shot "check-6"
     (Get-Text) -eq $before -and (Test-Payments @("Meera pays Asha ${rs}1,200", "Ravi pays Asha ${rs}600"))
   }
@@ -234,10 +239,19 @@ try {
     Save-Shot "check-8-popup"
     Invoke-Click "dialog button.confirm"
     Save-Shot "check-8"
-    $kept -and (Get-Text) -notlike "*Unequal test*"
+    # Deleted trips move to "Recently deleted" and can still be opened and restored.
+    $moved = (Get-Text) -like "*Recently deleted*"
+    Invoke-Click "a.trip-link" "Unequal test"
+    $viewOnly = (Get-Text) -like "*This trip was deleted*" -and (Get-Count ".delete-trip") -eq 0
+    Save-Shot "check-8-deleted-view"
+    Invoke-Click "button.restore"
+    Start-Sleep -Seconds 3
+    $restored = (Get-Text) -notlike "*This trip was deleted*" -and (Get-Count ".delete-trip") -eq 1
+    $kept -and $moved -and $viewOnly -and $restored
   }
 
   Invoke-Check 9 "Who are you is asked, and You is shown on the balance card" {
+    if (Find-Spot "a" "All trips") { Invoke-Click "a" "All trips" }
     Invoke-Click "a" "New trip"
     Write-Keys "#trip-name" "You test"
     Write-Keys "#friend" "Ravi"; Invoke-Click ".add-row button"
@@ -252,11 +266,13 @@ try {
   Invoke-Check 10 "Rename a friend; a taken name is refused" {
     $script:promptText = "Ravindra"
     Invoke-Click "button.rename[aria-label=`"Rename Ravi`"]"
+    Start-Sleep -Seconds 3
     $onCard = (Get-Text) -like "*Ravindra*"
     Save-Shot "check-10"
     $script:dialogs.Clear()
     $script:promptText = "asha"
     Invoke-Click "button.rename[aria-label=`"Rename Ravindra`"]"
+    Start-Sleep -Seconds 3
     Start-Sleep -Seconds 2
     $refused = (@($script:dialogs) -join " ") -like "*already in the list*" -and (Get-Text) -like "*Ravindra*"
     Invoke-Click "a" "Settle up"
@@ -269,15 +285,20 @@ try {
     Invoke-Click "a" "All trips"
     Open-NewTrip "Big test" $three
     Add-Expense "50000" "Villa" "Asha"
+    Start-Sleep -Seconds 3
     $noAsk = (Get-Count "dialog") -eq 0 -and (Get-Count ".expense") -eq 1
     Add-Expense "50001" "Boat" "Asha"
+    Start-Sleep -Seconds 3
     $asked = (Get-Count "dialog") -eq 1
     Save-Shot "check-11-popup"
     Invoke-Click "dialog button" "Cancel"
+    Start-Sleep -Seconds 1
     Invoke-Click "a.back"
     $cancelled = (Get-Count ".expense") -eq 1
     Add-Expense "50001" "Boat" "Asha"
+    Start-Sleep -Seconds 3
     Invoke-Click "dialog button.confirm"
+    Start-Sleep -Seconds 3
     Save-Shot "check-11"
     $noAsk -and $asked -and $cancelled -and (Get-Count ".expense") -eq 2
   }
@@ -335,20 +356,15 @@ try {
     Clear-Box "#search" 4
     Write-Keys "#search" "zzz"
     $none = (Get-Count ".expense") -eq 0 -and (Get-Text) -like "*No expenses match*"
-    Save-Shot "check-15-none" $false
     Clear-Box "#search" 3
+    Start-Sleep -Seconds 1
+    Save-Shot "check-15-cleared" $false
     $one -and $none -and (Get-Count ".expense") -eq 4
   }
 
-  # Clean up the remaining test trips, the same way a person would.
-  if (Find-Spot "a" "All trips") { Invoke-Click "a" "All trips" }
-  for ($i = 0; $i -lt 30 -and (Find-Spot "a.trip-link" ""); $i++) {
-    Invoke-Click "a.trip-link"
-    Invoke-Click "button.delete-trip"
-    Invoke-Click "dialog button.confirm"
-  }
-  Save-Shot "cleanup"
-  $left = if ((Get-Text) -like "*Create a trip*") { "All test trips deleted." } else { "Some test trips were NOT deleted." }
+  # The test browser is thrown away at the end. The trips it made online are removed
+  # from the database in a separate step (they use the names Goa, Empty test, and so on).
+  $left = "Test trips were left in the database for the separate clean-up step."
   Write-Output $left
 }
 finally {

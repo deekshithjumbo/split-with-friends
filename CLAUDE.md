@@ -21,4 +21,4 @@ A phone-friendly web app for group trips: add friends and expenses, see balances
 - Never put passwords or secret keys in any file.
 - Amounts are whole rupees, no paise.
 - All screens follow design/DESIGN.md.
-- Version 1 saves data in this browser only; ask before publishing anything online.
+- Trips are saved online in Supabase (supabase/schema.sql; the key in js/config.js is public, never add a secret key). Live app: https://split-with-friends-ed9h.vercel.app (Vercel updates it by itself on each GitHub push).
