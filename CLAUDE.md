@@ -11,7 +11,8 @@ A complete beginner learning to build small web apps with AI. I'm not a develope
 A phone-friendly web app for group trips: add friends and expenses, see balances and who pays whom.
 - index.html: the front door, the page you open
 - css/: how it looks
-- js/: how it works
+- js/: how it works (pictures.js holds the trip photos, icons and friend colours)
+- img/: trip photos
 - docs/: PRD.md (requirements) and BUILD-PLAN.md (build order)
 - design/: screen designs
 - tests/: test results

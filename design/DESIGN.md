@@ -167,6 +167,16 @@ spacing:
   page-margin: 16px
 ```
 
+## Pictures, icons and friend colours
+
+Added in January 2027, after a tester said the app looked too plain. These win over the older screen files in this folder.
+
+- **Trip photo:** sits behind the title, chosen from the trip's name (`js/pictures.js`). No match shows the open road. A dark fade keeps white text readable.
+- **Category colours:** Food `#FF9F43`, Travel `#8FD3FF`, Stay `#CDBBFF`, Other `#FFD84D`. Always shown with the category's icon and name, never colour alone.
+- **Friend colours:** each friend keeps one avatar colour on every screen.
+- **Acid Lime stays for:** money coming back, the main button and the selected choice.
+- **All settled:** a large tick with confetti that plays once. Nothing moves if the phone is set to reduce motion.
+
 ## Elevation & Depth
 
 Flat Swiss color-blocking with zero drop shadows. Hierarchy comes from high-contrast surface fills (ink-black header, acid-lime positive tiles, neutral grey negative tiles) and crisp `1px` ink borders on interactive primary CTAs and inputs.

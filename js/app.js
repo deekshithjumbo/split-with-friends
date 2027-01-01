@@ -7,7 +7,7 @@ var renderToken = 0;
 function categoryOf(expense) { return expense.category || "Other"; }
 
 function tag(category) {
-  return h("span", { className: "tag" + (category === "Food" ? " tangerine" : "") }, category);
+  return h("span", { className: "tag cat-" + category.toLowerCase() }, category);
 }
 
 // Builds a page element. Text is added as plain text, so names are always safe.
@@ -32,11 +32,13 @@ function show() {
 function go(path) { location.hash = path; }
 
 function avatar(name) {
-  return h("span", { className: "avatar", "aria-hidden": "true" }, Array.from(name)[0].toUpperCase());
+  return h("span", { className: "avatar colour-" + (colourOf[name] || 0), "aria-hidden": "true" }, Array.from(name)[0].toUpperCase());
 }
 
 function header(options) {
-  return h("header", { className: "top" },
+  // options.photo is the trip's name; it picks the picture behind the title.
+  return h("header", { className: "top" + (options.photo !== undefined ? " with-photo" : "") + (options.short ? " short" : "") },
+    options.photo !== undefined && photo(options.photo),
     h("div", { className: "top-row" },
       options.back
         ? h("a", { className: "back", href: options.back, "aria-label": "Back" }, "←")
@@ -155,8 +157,10 @@ function homeScreen() {
   var active = all.filter(function (t) { return !t.deleted; });
   var deleted = all.filter(function (t) { return t.deleted; });
   function row(trip) {
-    return h("a", { className: "card trip-link", href: "#/t/" + trip.code }, h("strong", {}, trip.name),
-      trip.deleted && h("span", { className: "small" }, "Open to restore"));
+    return h("a", { className: "trip-link" + (trip.deleted ? " deleted" : ""), href: "#/t/" + trip.code }, photo(trip.name),
+      h("span", { className: "grow" }, h("strong", {}, trip.name),
+        h("span", { className: "trip-more" }, trip.deleted ? "Open to restore" : "Open trip")),
+      h("span", { className: "go", "aria-hidden": "true" }, "→"));
   }
   show(
     header({ title: "Your trips", text: "Trips you opened on this phone." }),
@@ -173,7 +177,8 @@ function createScreen() {
   var error = h("p", { className: "error", role: "alert" });
   var list = h("div", { className: "stack" });
   var count = h("span", { className: "mono" });
-  var tripName = h("input", { id: "trip-name", placeholder: "Goa trip", maxLength: 50, autocomplete: "off" });
+  var tripName = h("input", { id: "trip-name", placeholder: "Goa trip", maxLength: 50, autocomplete: "off",
+    oninput: function () { changePhoto(app.querySelector(".top .photo"), tripName.value); } });
   var you = h("input", { id: "you", placeholder: "Your name", maxLength: 30, autocomplete: "off", oninput: draw });
   var createButton = h("button", { className: "btn lime", onclick: create }, "Create trip →");
 
@@ -186,6 +191,7 @@ function createScreen() {
   function draw() {
     var people = everyone();
     count.textContent = people.length + " added";
+    colourFriends(people);
     list.replaceChildren.apply(list, people.map(function (f) {
       return h("div", { className: "person-row" + (f.mine ? " plus" : "") }, avatar(f.name),
         h("span", { className: "grow" }, f.name + (f.mine ? " (You)" : "")),
@@ -194,6 +200,7 @@ function createScreen() {
           onclick: function () { friends.splice(friends.indexOf(f), 1); draw(); }
         }, "✕"));
     }));
+    if (!people.length) list.append(h("p", { className: "small hint" }, "Everyone you add shows up here with their own colour."));
   }
 
   function add(name, input) {
@@ -232,7 +239,7 @@ function createScreen() {
 
   show(
     header({
-      title: "Create a trip", tag: "NEW TRIP",
+      title: "Create a trip", tag: "NEW TRIP", photo: "",
       text: "Name your group trip and add friends to start splitting in ₹."
     }),
     h("main", {},
@@ -259,7 +266,7 @@ function chooseMeScreen(trip) {
     }, error);
   });
   show(
-    header({ title: "Who are you?", tag: trip.name, text: "Pick your name so the app can show \"You\" on your card." }),
+    header({ title: "Who are you?", tag: trip.name, photo: trip.name, text: "Pick your name so the app can show \"You\" on your card." }),
     h("main", {},
       h("div", { className: "stack" }, trip.friends.map(function (f) {
         return h("button", {
@@ -314,11 +321,15 @@ function tripScreen(trip) {
     }, manual);
   }
 
+  function spentOn(c) {
+    return trip.expenses.reduce(function (sum, e) { return sum + (categoryOf(e) === c ? e.amount : 0); }, 0);
+  }
+
   var someLocked = trip.expenses.some(function (e) { return !e.canEdit; });
 
   show(
     header({
-      title: trip.name,
+      title: trip.name, photo: trip.name,
       tag: new Date(trip.created).toLocaleDateString("en-IN", { month: "short", year: "numeric" }).toUpperCase(),
       text: "Total spent by " + trip.friends.length + " friends",
       extra: h("div", { className: "total-row" },
@@ -361,13 +372,17 @@ function tripScreen(trip) {
       !readOnly && h("a", { className: "btn lime", href: "#/t/" + trip.id + "/add" },
         empty ? "+ Add first expense" : "+ Add expense"),
       empty
-        ? !readOnly && h("div", { className: "card outlined" },
+        ? !readOnly && h("div", { className: "card outlined empty" },
+          h("div", { className: "badges" }, badge("Travel"), badge("Food"), badge("Stay")),
           h("h2", {}, "No expenses yet"),
           h("p", { className: "small" }, "Add your first cab ride, chai stop, or stay booking in rupees to start tracking who owes whom."))
         : [h("h2", { className: "spaced" }, "By category"),
+          total > 0 && h("div", { className: "spend-bar", "aria-hidden": "true" }, CATEGORIES.map(function (c) {
+            return spentOn(c) > 0 && h("i", { className: "cat-" + c.toLowerCase(), style: "flex-grow:" + spentOn(c) });
+          })),
           h("div", { className: "grid totals" }, CATEGORIES.map(function (c) {
-            var sum = trip.expenses.reduce(function (s, e) { return s + (categoryOf(e) === c ? e.amount : 0); }, 0);
-            return h("div", { className: "total-tile" }, h("span", { className: "small" }, c), h("strong", {}, rupees(sum)));
+            return h("div", { className: "total-tile" }, badge(c),
+              h("div", {}, h("span", { className: "small" }, c), h("strong", {}, rupees(spentOn(c)))));
           })),
           h("h2", { className: "spaced" }, "Expenses"), search, noMatch,
           trip.expenses.slice().reverse().map(function (e) {
@@ -375,12 +390,12 @@ function tripScreen(trip) {
             var editable = e.canEdit && !readOnly;
             var rowProps = { className: "expense", "data-name": e.what.toLowerCase() };
             if (editable) rowProps.href = "#/t/" + trip.id + "/edit/" + e.id;
-            return h(editable ? "a" : "div", rowProps,
-              h("strong", { className: "amount" }, rupees(e.amount)),
-              h("span", { className: "grow" }, h("span", {}, e.what),
-                h("span", { className: "small" }, friendName(trip, e.paidBy) + " paid · " + people + (people === 1 ? " way" : " ways"))),
-              tag(categoryOf(e)),
-              editable && h("span", { className: "small" }, "Edit ›"));
+            return h(editable ? "a" : "div", rowProps, badge(categoryOf(e)),
+              h("span", { className: "grow" }, h("span", { className: "what" }, e.what),
+                h("span", { className: "small" }, friendName(trip, e.paidBy) + " paid · " + people + (people === 1 ? " way" : " ways")),
+                tag(categoryOf(e))),
+              h("span", { className: "right" }, h("strong", { className: "amount" }, rupees(e.amount)),
+                editable && h("span", { className: "small" }, "Edit ›")));
           }),
           someLocked && !readOnly && h("p", { className: "small" }, "Only the person who added a bill, or the trip creator, can change it.")],
       h("h2", { className: "spaced" }, "Friends"),
@@ -394,7 +409,7 @@ function tripScreen(trip) {
       trip.youId && h("button", { className: "rename not-you", type: "button", onclick: function () { setMe(trip.id, null); render(true); } },
         "Not " + friendName(trip, trip.youId) + "? Switch"),
       !readOnly && [h("h2", { className: "spaced" }, "Add a friend"), adder.form, error],
-      h("button", { className: "btn outline", type: "button", onclick: share }, "Share trip link"), shareNote,
+      h("button", { className: "btn outline", type: "button", onclick: share }, icon("link"), "Share trip link"), shareNote,
       h("a", { className: "text-link", href: "#/" }, "All trips"),
       trip.isCreator && !readOnly && h("button", { className: "btn danger delete-trip", type: "button", onclick: function () { askDeleteTrip(trip); } }, "Delete trip")));
 }
@@ -467,17 +482,17 @@ function expenseScreen(trip, expense) {
     }
   }
 
-  function choice(label, selected, onclick, person) {
+  function choice(label, selected, onclick, picture) {
     return h("button", { type: "button", className: "choice" + (selected ? " selected" : ""), "aria-pressed": String(selected), onclick: onclick },
-      person && avatar(label), label);
+      picture, label);
   }
 
   function draw() {
     payers.replaceChildren.apply(payers, trip.friends.map(function (f) {
-      return choice(f.name, state.paidBy === f.id, function () { state.paidBy = f.id; draw(); }, true);
+      return choice(f.name, state.paidBy === f.id, function () { state.paidBy = f.id; draw(); }, avatar(f.name));
     }));
     categories.replaceChildren.apply(categories, CATEGORIES.map(function (c) {
-      return choice(c, state.category === c, function () { state.category = c; draw(); });
+      return choice(c, state.category === c, function () { state.category = c; draw(); }, badge(c));
     }));
     modes.replaceChildren.apply(modes, [["equal", "Equally"], ["unequal", "Unequally"]].map(function (m) {
       return choice(m[1], state.mode === m[0], function () { state.mode = m[0]; draw(); });
@@ -549,7 +564,7 @@ function expenseScreen(trip, expense) {
 
   amount.addEventListener("input", update);
   show(
-    header({ back: home, tag: trip.name, title: expense ? "Edit expense" : "Add expense" }),
+    header({ back: home, tag: trip.name, photo: trip.name, short: true, title: expense ? "Edit expense" : "Add expense" }),
     h("main", {},
       h("label", { htmlFor: "amount" }, "Amount in rupees"),
       h("div", { className: "amount-box" }, "₹", amount),
@@ -570,7 +585,7 @@ function settleScreen(trip) {
   var total = payments.reduce(function (sum, p) { return sum + p.amount; }, 0);
   show(
     header({
-      back: "#/t/" + trip.id, tag: trip.name, title: "Settle up",
+      back: "#/t/" + trip.id, tag: trip.name, title: "Settle up", photo: trip.name, short: true,
       extra: h("div", { className: "total-row" },
         h("span", {}, h("span", { className: "small-label muted" }, "Total to settle"), h("span", { className: "total" }, rupees(total))),
         h("span", { className: "pill tangerine" }, payments.length + (payments.length === 1 ? " payment" : " payments")))
@@ -581,15 +596,18 @@ function settleScreen(trip) {
       payments.length ? payments.map(function (p) {
         var from = friendName(trip, p.from), to = friendName(trip, p.to);
         return h("div", { className: "card" },
-          h("div", { className: "arrow" }, avatar(from), "→", avatar(to)),
+          h("div", { className: "arrow" }, avatar(from), h("span", { className: "line", "aria-hidden": "true" }, "→"), avatar(to)),
           h("div", { className: "pay-row" }, h("span", {}, from + " pays " + to), h("strong", {}, rupees(p.amount))),
           !readOnly && [
-            h("a", { className: "btn outline remind", href: whatsappLink(trip, p), target: "_blank", rel: "noopener" }, "Remind on WhatsApp"),
-            h("button", { className: "btn lime upi", type: "button", onclick: function () { payByUpi(trip, p); } }, "Pay with UPI"),
+            h("a", { className: "btn outline remind", href: whatsappLink(trip, p), target: "_blank", rel: "noopener" }, icon("chat"), "Remind on WhatsApp"),
+            h("button", { className: "btn lime upi", type: "button", onclick: function () { payByUpi(trip, p); } }, icon("phone"), "Pay with UPI"),
             upiIdOf(trip, p.to) ? h("button", { className: "rename change-upi", type: "button", onclick: function () { askUpiId(trip, p, false); } },
               to + "'s UPI ID: " + upiIdOf(trip, p.to) + " (change)") : null,
-            h("button", { className: "btn dark paid", type: "button", onclick: function () { markPaid(trip, p); } }, "Mark as paid")]);
-      }) : h("div", { className: "card plus" }, h("strong", {}, "All settled. Nobody owes anything.")),
+            h("button", { className: "btn dark paid", type: "button", onclick: function () { markPaid(trip, p); } }, icon("check"), "Mark as paid")]);
+      }) : h("div", { className: "card plus settled" }, confetti(),
+        h("span", { className: "big-check" }, icon("check")),
+        h("strong", {}, "All settled. Nobody owes anything."),
+        h("div", { className: "badges" }, trip.friends.map(function (f) { return avatar(f.name); }))),
       trip.payments.length ? h("h2", { className: "spaced" }, "Paid") : null,
       trip.payments.map(function (p) {
         return h("div", { className: "card plus" },
@@ -693,11 +711,15 @@ async function render(quiet) {
   var token = ++renderToken;
   var parts = location.hash.replace(/^#\/?/, "").split("/");
   if (!quiet) window.scrollTo(0, 0);
+  app.classList.toggle("enter", !quiet);   // screens slide in, but not when they only refresh
   if (!parts[0]) return homeScreen();
   if (parts[0] === "new") return createScreen();
   if (parts[0] !== "t") return notFoundScreen();
 
-  if (!quiet) show(header({ title: "Loading…" }));
+  if (!quiet) {
+    var seen = savedTrips().filter(function (t) { return t.code === parts[1]; })[0];
+    show(header(seen ? { title: seen.name, text: "Loading…", photo: seen.name, short: !!parts[2] } : { title: "Loading…" }));
+  }
   var trip;
   try {
     trip = await loadTrip(parts[1]);
@@ -708,6 +730,7 @@ async function render(quiet) {
   if (token !== renderToken) return;   // the person already moved on
   if (!trip) return notFoundScreen();
 
+  colourFriends(trip.friends);
   if (!trip.youId && !trip.deletedOn) return chooseMeScreen(trip);
   if (!parts[2]) return tripScreen(trip);
   if (parts[2] === "settle") return settleScreen(trip);

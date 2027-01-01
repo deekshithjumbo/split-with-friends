@@ -12,3 +12,6 @@ Version 1 saves data in one browser only, so a shared link will not show your tr
 - `css/` styles
 - `js/` JavaScript (the code that makes the app work)
 - `tests/` test results
+
+## Photo credits
+Free photos from [Unsplash](https://unsplash.com/license): Iftekhar Nibir (road and share picture), Vivek @viveksxr (beach, snow), Meriç Dağlı (fort), Nature Photographer @pavi_thra_ (backwater), Kanishq Kancharla (Charminar).
